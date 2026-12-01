@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>家計簿</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* やわらかい帳面。丸ゴシック、角は丸く、青緑の濃淡。固定費は青、流動費は青緑。 */
+:root{
+  --bg:#f0f6f5; --surface:#ffffff; --ink:#22403e; --muted:#5d7977; --line:#d3e2e0;
+  --accent:#288E89; --accent-deep:#1C5754; --fixed:#0067C0; --plus:#3c8f5e; --minus:#c2545f; --soft:#9FBAB8;
+  --c1:#288E89; --c2:#0067C0; --c3:#c2782c; --c4:#8a5fb0; --c5:#c2545f; --c6:#5c8a2e; --c7:#1C5754; --c8:#7a7f86;
+  --font:"Zen Maru Gothic","Hiragino Maru Gothic ProN","M PLUS Rounded 1c","Hiragino Sans",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#111f1e; --surface:#192b2a; --ink:#e2efed; --muted:#9FBAB8; --line:#2b4341;
+    --accent:#4fb3ad; --accent-deep:#86d3cd; --fixed:#63abef; --plus:#86cfa3; --minus:#f09aa2; --soft:#55706e;
+    --c1:#5cc2bb; --c2:#6fb2f0; --c3:#e6b071; --c4:#b9a4ea; --c5:#f09aa2; --c6:#a8cf7a; --c7:#9FBAB8; --c8:#b5bac0;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+    --bg:#111f1e; --surface:#192b2a; --ink:#e2efed; --muted:#9FBAB8; --line:#2b4341;
+    --accent:#4fb3ad; --accent-deep:#86d3cd; --fixed:#63abef; --plus:#86cfa3; --minus:#f09aa2; --soft:#55706e;
+    --c1:#5cc2bb; --c2:#6fb2f0; --c3:#e6b071; --c4:#b9a4ea; --c5:#f09aa2; --c6:#a8cf7a; --c7:#9FBAB8; --c8:#b5bac0;
+    color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.6;
+  font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
+.wrap{max-width:720px;margin:0 auto;padding:20px 16px 64px;display:flex;flex-direction:column;gap:20px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:2px solid var(--ink);padding-bottom:8px}
+h1{font-size:26px;font-weight:600;margin:0;letter-spacing:.12em}
+#status{font-size:12px;color:var(--muted);text-align:right}
+#status.err{color:var(--minus)}
+nav{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--ink)}
+nav a{text-align:center;padding:10px 4px;color:var(--ink);text-decoration:none;font-size:15px;border-right:1px solid var(--ink)}
+nav a:last-child{border-right:0}
+nav a[aria-current="page"]{background:var(--ink);color:var(--bg)}
+h2{font-size:17px;font-weight:600;margin:0;display:flex;align-items:center;gap:8px}
+h2 .mark{width:10px;height:10px;display:inline-block;background:var(--accent)}
+h2 .mark.fixed{background:var(--fixed)}
+h2 .mark.inc{background:var(--plus)}
+h2 small{font-weight:400;color:var(--muted);font-size:13px;margin-left:auto}
+section{display:flex;flex-direction:column;gap:10px}
+.monthnav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.monthnav strong{font-size:22px;font-weight:600;letter-spacing:.06em}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--surface);border:1px solid var(--ink);border-radius:2px;padding:8px 14px;cursor:pointer;min-height:40px}
+button.primary{background:var(--accent-deep);border-color:var(--accent-deep);color:var(--bg)}
+button.ghost{border-color:var(--line);color:var(--muted);padding:6px 10px;min-height:34px;font-size:13px}
+button.link{border:0;background:none;color:var(--accent-deep);text-decoration:underline;padding:4px 0;min-height:0;font-size:14px;text-align:left}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select{background:var(--surface);border:1px solid var(--line);border-radius:2px;padding:8px 10px;min-height:40px;width:100%;min-width:0}
+input.num{text-align:right}
+label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:2px;min-width:0}
+.summary{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);background:var(--surface)}
+.summary div{padding:10px 12px;border-right:1px solid var(--line);min-width:0}
+.summary div:last-child{border-right:0}
+.summary span{display:block;font-size:12px;color:var(--muted)}
+.summary b{font-size:18px;font-weight:600;overflow-wrap:anywhere}
+.summary .rest b.neg{color:var(--minus)} .summary .rest b.pos{color:var(--plus)}
+@media (max-width:480px){.summary{grid-template-columns:repeat(2,1fr)}
+  .summary div:nth-child(2){border-right:0}.summary div:nth-child(-n+2){border-bottom:1px solid var(--line)}}
+.card{background:var(--surface);border:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:10px}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.form .wide{grid-column:1/-1}
+.form .actions{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end}
+.incrow{display:grid;grid-template-columns:1fr 8.5em auto;gap:8px;align-items:center}
+.catline{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:baseline;padding:6px 0;border-bottom:1px dotted var(--line)}
+.catline:last-child{border-bottom:0}
+.catline .bar{grid-column:1/-1;height:4px;background:var(--line)}
+.catline .bar i{display:block;height:100%;background:var(--accent)}
+.catline.fixed .bar i{background:var(--fixed)}
+.catline .diff{font-size:12px;color:var(--muted);margin-left:8px}
+.day{font-size:13px;color:var(--muted);border-bottom:1px solid var(--line);padding-top:6px}
+.entry{display:grid;grid-template-columns:1fr auto;gap:0 10px;padding:8px 0;border-bottom:1px dotted var(--line);align-items:baseline}
+.entry .memo{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.entry .ops{grid-column:1/-1;display:flex;gap:14px;justify-content:flex-end}
+.tag{font-size:11px;border:1px solid var(--accent-deep);color:var(--accent-deep);padding:0 5px;margin-right:6px;white-space:nowrap}
+.tag.fixed{border-color:var(--fixed);color:var(--fixed)}
+.empty{color:var(--muted);font-size:14px;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:32px;padding:3px 10px;font-size:13px;border-color:var(--line);color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+.chip i{width:10px;height:10px;display:inline-block;background:var(--line)}
+.chip[aria-pressed="true"]{border-color:var(--ink);color:var(--ink)}
+.seg{display:inline-flex;border:1px solid var(--ink)}
+.seg button{border:0;border-right:1px solid var(--ink);border-radius:0;min-height:34px;padding:4px 12px;font-size:13px}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+svg{display:block;width:100%;height:auto}
+svg text{fill:var(--muted);font-size:11px;font-family:var(--font)}
+svg .grid{stroke:var(--line);stroke-width:1}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:13px;min-width:100%}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--surface)}
+thead th{color:var(--muted);font-weight:400}
+tr.group td{font-weight:600;border-bottom:1px solid var(--ink)}
+.setrow{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center}
+.addrow{display:grid;grid-template-columns:1fr auto;gap:8px}
+dialog{border:1px solid var(--ink);border-radius:2px;background:var(--surface);color:var(--ink);padding:18px;max-width:min(92vw,380px);font-family:var(--font)}
+dialog::backdrop{background:rgba(20,10,15,.5)}
+dialog p{margin:0 0 14px}
+dialog .actions{display:flex;gap:8px;justify-content:flex-end}
+.note{font-size:12px;color:var(--muted);margin:0}
+
+/* 丸み */
+body{line-height:1.7}
+header{border-bottom:1px solid var(--line)}
+h1{letter-spacing:.04em;font-weight:700;color:var(--accent-deep)}
+h2{font-weight:700} .monthnav strong{font-weight:700;letter-spacing:.02em} .summary b{font-weight:700}
+nav{border:1px solid var(--line);border-radius:999px;background:var(--surface);padding:4px;gap:4px}
+nav a{border-right:0;border-radius:999px;padding:8px 4px}
+nav a[aria-current="page"]{background:var(--accent-deep);color:var(--bg)}
+button{border-radius:999px;border-color:var(--soft)}
+button.ghost{border-color:var(--line)}
+input,select{border-radius:12px}
+.card,.summary{border-radius:18px}
+.summary{overflow:hidden}
+h2 .mark,.chip i{border-radius:50%}
+.catline .bar{height:6px;border-radius:99px;overflow:hidden}
+.tag{border-radius:99px;padding:0 8px;border-color:var(--accent);color:var(--accent-deep)}
+.seg{border-radius:999px;border-color:var(--line);background:var(--surface);padding:3px;gap:3px}
+.seg button{border-right:0;border-radius:999px}
+.seg button[aria-pressed="true"]{background:var(--accent-deep);color:var(--bg)}
+.chip[aria-pressed="true"]{border-color:var(--accent);color:var(--ink)}
+tr.group td{border-bottom:1px solid var(--soft);font-weight:700}
+dialog{border-radius:20px;border-color:var(--line)}
+dialog::backdrop{background:rgba(17,31,30,.45)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>家計簿</h1><div id="status" role="status">読み込み中…</div></header>
+  <nav aria-label="画面">
+    <a href="#kiroku" data-view="kiroku">つける</a>
+    <a href="#suii" data-view="suii">推移</a>
+    <a href="#himoku" data-view="himoku">費目</a>
+  </nav>
+  <main id="main"></main>
+</div>
+<dialog id="dlg"><p id="dlgMsg"></p><div class="actions"><button id="dlgNo" type="button">やめる</button><button id="dlgOk" type="button" class="primary">OK</button></div></dialog>
+<script>
+"use strict";
+/* ---------- 小道具 ---------- */
+function h(tag, props, ...kids){
+  const e = document.createElement(tag);
+  for (const k in (props||{})){
+    const v = props[k];
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "class") e.className = v;
+    else if (k in e && k !== "list" && k !== "type") e[k] = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  kids.flat(Infinity).forEach(c => { if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c))); });
+  return e;
+}
+function s(tag, attrs, text){
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in (attrs||{})) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  return e;
+}
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const yen = n => "¥" + Math.round(n).toLocaleString("ja-JP");
+function toNum(v){
+  const t = String(v == null ? "" : v).replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[^\d]/g, "");
+  return t ? parseInt(t, 10) : 0;
+}
+const pad = n => String(n).padStart(2, "0");
+function today(){ const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()); }
+function addMonth(ym, n){ let [y, m] = ym.split("-").map(Number); m += n; while (m < 1){ m += 12; y--; } while (m > 12){ m -= 12; y++; } return y + "-" + pad(m); }
+const ymLabel = ym => { const [y, m] = ym.split("-"); return y + "年" + Number(m) + "月"; };
+const clone = o => JSON.parse(JSON.stringify(o));
+
+/* ---------- データ ---------- */
+const DEFAULT_CATS = [
+  ["住居費","fixed"],["水道・光熱費","fixed"],["通信費","fixed"],["保険","fixed"],["サブスク","fixed"],
+  ["食費","var"],["日用品","var"],["医療費","var"],["交通費","var"],["被服・美容","var"],["趣味・娯楽","var"],["ペット","var"],["交際費","var"],["その他","var"]
+];
+function defaultConfig(){ return { v:1, cats: DEFAULT_CATS.map(([name,type],i) => ({ id:"c"+(i+1), name, type })) }; }
+const state = { config: defaultConfig(), months: {}, ym: today().slice(0,7), editing: null,
+  chart: { mode:"cat", range:6, sel:null } };
+const LS = "kakeibo.v1";
+const monthKey = ym => "m-" + ym;
+function month(ym){ return state.months[ym] || (state.months[ym] = { incomes: [], entries: [] }); }
+function cat(id){ return state.config.cats.find(c => c.id === id); }
+function totals(ym){
+  const m = state.months[ym] || { incomes: [], entries: [] };
+  const t = { income:0, fixed:0, variable:0, byCat:{} };
+  m.incomes.forEach(i => t.income += i.amount || 0);
+  m.entries.forEach(e => {
+    const c = cat(e.cat); const a = e.amount || 0;
+    t.byCat[e.cat] = (t.byCat[e.cat] || 0) + a;
+    if (c && c.type === "fixed") t.fixed += a; else t.variable += a;
+  });
+  return t;
+}
+
+/* ---------- 保存（本人だけの置き場。使えない時はこの端末） ---------- */
+let col = null, remoteReady = false, saving = false, flushTimer = null;
+const dirty = new Set();
+const statusEl = document.getElementById("status");
+function setStatus(t, err){ statusEl.textContent = t; statusEl.className = err ? "err" : ""; }
+function cacheLocal(){ try { localStorage.setItem(LS, JSON.stringify({ config: state.config, months: state.months })); } catch(e){} }
+function loadLocal(){
+  try { const o = JSON.parse(localStorage.getItem(LS) || "null");
+    if (o && o.config && Array.isArray(o.config.cats)) { state.config = o.config; state.months = o.months || {}; return true; } } catch(e){}
+  return false;
+}
+function body(key){ return key === "config" ? state.config : state.months[key.slice(2)]; }
+function save(key){
+  dirty.add(key); cacheLocal();
+  if (!col){ if (remoteReady) setStatus("この端末に保存しました"); return; }
+  setStatus("保存中…");
+  clearTimeout(flushTimer); flushTimer = setTimeout(flush, 500);
+}
+async function flush(){
+  if (!col || saving) return;
+  saving = true;
+  try {
+    while (dirty.size){
+      const key = dirty.values().next().value; dirty.delete(key);
+      const b = body(key); if (!b) continue;
+      try { await col.doc(key).set(clone(b)); }
+      catch (e){
+        if (e && e.code === "unavailable"){ await new Promise(r => setTimeout(r, 800 + Math.random()*800)); await col.doc(key).set(clone(b)); }
+        else { dirty.add(key); throw e; }
+      }
+    }
+    setStatus("保存済み");
+  } catch (e){
+    const full = e && e.code === "quota_exceeded";
+    setStatus(full ? "保存先がいっぱいです。古い月を減らしてください" : "送れませんでした。この端末には残っています。次の入力で送り直します", true);
+  } finally { saving = false; }
+}
+function applyRemote(snap){
+  const months = {}; let config = null;
+  snap.docs.forEach(d => { const b = d.data(); if (!b) return;
+    if (d.id === "config" && Array.isArray(b.cats)) config = clone(b);
+    else if (d.id.startsWith("m-")) months[d.id.slice(2)] = { incomes: clone(b.incomes || []), entries: clone(b.entries || []) };
+  });
+  if (config && !dirty.has("config")) state.config = config;
+  for (const ym in months) if (!dirty.has(monthKey(ym))) state.months[ym] = months[ym];
+  for (const ym in state.months) if (!(ym in months) && !dirty.has(monthKey(ym))){
+    const m = state.months[ym]; if (m.incomes.length || m.entries.length) dirty.add(monthKey(ym)); // 端末にだけある月は送る
+  }
+  if (!config) dirty.add("config");
+  cacheLocal();
+}
+async function initRemote(){
+  const timeout = new Promise(r => setTimeout(() => r("timeout"), 10000));
+  try {
+    if (!window.claude || !window.claude.use) throw 0;
+    const got = await Promise.race([ (async () => {
+      const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+      if (!db || !user) return null;
+      const id = await user.id(); if (!id) return null;
+      const c = db.collection("data/users/" + id);
+      const snap = await c.get();
+      return { c, snap };
+    })(), timeout ]);
+    if (got === "timeout"){ remoteReady = true; setStatus("保存先につながりません。この端末に保存します", true); return; }
+    if (!got) throw 0;
+    col = got.c; applyRemote(got.snap); remoteReady = true;
+    render();
+    if (dirty.size) { setStatus("保存中…"); flush(); } else setStatus("保存済み");
+  } catch (e){ remoteReady = true; col = null; setStatus("この端末に保存します"); }
+}
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState !== "visible" || !col || dirty.size || saving || state.editing) return;
+  try { const snap = await col.get(); if (!dirty.size){ applyRemote(snap); render(); } } catch(e){}
+});
+
+/* ---------- 確認ダイアログ ---------- */
+const dlg = document.getElementById("dlg");
+function ask(msg, okLabel){
+  return new Promise(res => {
+    document.getElementById("dlgMsg").textContent = msg;
+    const ok = document.getElementById("dlgOk"), no = document.getElementById("dlgNo");
+    ok.textContent = okLabel || "OK";
+    const done = v => { ok.onclick = no.onclick = dlg.oncancel = null; if (dlg.open) dlg.close(); res(v); };
+    ok.onclick = () => done(true); no.onclick = () => done(false); dlg.oncancel = () => done(false);
+    if (dlg.showModal) dlg.showModal(); else done(true);
+  });
+}
+
+/* ---------- 画面：つける ---------- */
+function catOptions(selected){
+  const act = state.config.cats.filter(c => !c.archived || c.id === selected);
+  const grp = (label, type) => h("optgroup", { label }, act.filter(c => c.type === type).map(c => h("option", { value:c.id, selected: c.id === selected }, c.name)));
+  return [grp("流動費","var"), grp("固定費","fixed")];
+}
+function viewKiroku(){
+  const ym = state.ym, m = month(ym), t = totals(ym), prev = addMonth(ym, -1), pt = totals(prev), pm = state.months[prev];
+  const rest = t.income - t.fixed - t.variable;
+  const out = [];
+  out.push(h("div", { class:"monthnav" },
+    h("button", { type:"button", "aria-label":"前の月", onclick: () => { state.ym = prev; state.editing = null; render(); } }, "‹ 前の月"),
+    h("strong", null, ymLabel(ym)),
+    h("button", { type:"button", "aria-label":"次の月", onclick: () => { state.ym = addMonth(ym, 1); state.editing = null; render(); } }, "次の月 ›")));
+  out.push(h("div", { class:"summary" },
+    h("div", null, h("span", null, "収入"), h("b", null, yen(t.income))),
+    h("div", null, h("span", null, "固定費"), h("b", null, yen(t.fixed))),
+    h("div", null, h("span", null, "流動費"), h("b", null, yen(t.variable))),
+    h("div", { class:"rest" }, h("span", null, "残り"), h("b", { class: rest < 0 ? "neg" : (t.income ? "pos" : "") }, yen(rest)))));
+
+  /* 支出を書く */
+  const ed = state.editing ? m.entries.find(e => e.id === state.editing) : null;
+  const fDate = h("input", { id:"f-date", type:"date", value: ed ? ed.date : (today().slice(0,7) === ym ? today() : ym + "-01") });
+  const fCat = h("select", { id:"f-cat" }, catOptions(ed ? ed.cat : (state.lastCat || null)));
+  const fAmt = h("input", { id:"f-amt", class:"num", type:"text", inputMode:"numeric", placeholder:"0", value: ed ? String(ed.amount) : "" });
+  const fMemo = h("input", { id:"f-memo", type:"text", placeholder:"店の名前など（なくてもいい）", value: ed ? (ed.memo || "") : "" });
+  const submit = ev => {
+    ev.preventDefault();
+    const amount = toNum(fAmt.value);
+    if (!amount){ fAmt.focus(); return; }
+    const date = fDate.value || today();
+    const rec = { id: ed ? ed.id : uid(), date, cat: fCat.value, amount, memo: fMemo.value.trim() };
+    const destYm = date.slice(0,7);
+    if (ed) m.entries = m.entries.filter(e => e.id !== ed.id);
+    month(destYm).entries.push(rec);
+    state.lastCat = rec.cat; state.editing = null;
+    save(monthKey(ym)); if (destYm !== ym) save(monthKey(destYm));
+    render();
+  };
+  out.push(h("section", null,
+    h("h2", null, h("span", { class:"mark" }), ed ? "支出を直す" : "支出を書く"),
+    h("form", { class:"card form", onsubmit: submit },
+      h("label", null, "日付", fDate), h("label", null, "金額（円）", fAmt),
+      h("label", { class:"wide" }, "費目", fCat), h("label", { class:"wide" }, "メモ", fMemo),
+      h("div", { class:"actions" },
+        ed && h("button", { type:"button", onclick: () => { state.editing = null; render(); } }, "やめる"),
+        h("button", { type:"submit", class:"primary" }, ed ? "直した内容で保存" : "書きこむ")))));
+
+  /* 収入 */
+  const incRows = m.incomes.map(inc => h("div", { class:"incrow" },
+    h("input", { id:"in-n-"+inc.id, type:"text", value: inc.name, placeholder:"名前（給与など）", "aria-label":"収入の名前",
+      onchange: e => { inc.name = e.target.value.trim(); save(monthKey(ym)); } }),
+    h("input", { id:"in-a-"+inc.id, class:"num", type:"text", inputMode:"numeric", value: inc.amount ? String(inc.amount) : "", placeholder:"0", "aria-label":"金額",
+      onchange: e => { inc.amount = toNum(e.target.value); save(monthKey(ym)); render(); } }),
+    h("button", { type:"button", class:"ghost", onclick: () => { m.incomes = m.incomes.filter(x => x.id !== inc.id); save(monthKey(ym)); render(); } }, "消す")));
+  out.push(h("section", null,
+    h("h2", null, h("span", { class:"mark inc" }), "収入", h("small", null, yen(t.income))),
+    h("div", { class:"card" },
+      incRows.length ? incRows : h("p", { class:"empty" }, "この月の収入はまだありません。"),
+      h("div", { class:"row" },
+        h("button", { type:"button", onclick: () => { m.incomes.push({ id: uid(), name:"", amount:0 }); save(monthKey(ym)); render();
+          const el = document.getElementById("in-n-" + m.incomes[m.incomes.length-1].id); if (el) el.focus(); } }, "収入を一行ふやす"),
+        (!m.incomes.length && pm && pm.incomes.length) && h("button", { type:"button", class:"link", onclick: () => {
+          m.incomes = pm.incomes.map(i => ({ id: uid(), name: i.name, amount: i.amount })); save(monthKey(ym)); render(); } }, "先月の収入を写す")))));
+
+  /* 費目ごとの合計 */
+  const max = Math.max(1, ...Object.values(t.byCat));
+  const block = (label, type, sum) => {
+    const cats = state.config.cats.filter(c => c.type === type && (t.byCat[c.id] || (!c.archived && pt.byCat[c.id])));
+    const hasFixedNow = m.entries.some(e => { const c = cat(e.cat); return c && c.type === "fixed"; });
+    const prevFixed = pm ? pm.entries.filter(e => { const c = cat(e.cat); return c && c.type === "fixed" && !c.archived; }) : [];
+    return h("section", null,
+      h("h2", null, h("span", { class:"mark" + (type === "fixed" ? " fixed" : "") }), label, h("small", null, yen(sum))),
+      h("div", { class:"card" },
+        cats.length ? cats.map(c => {
+          const a = t.byCat[c.id] || 0, d = a - (pt.byCat[c.id] || 0);
+          return h("div", { class:"catline" + (type === "fixed" ? " fixed" : "") },
+            h("span", null, c.name, (pm && d !== 0) && h("span", { class:"diff" }, "先月より " + (d > 0 ? "+" : "−") + Math.abs(d).toLocaleString("ja-JP"))),
+            h("b", null, yen(a)),
+            h("div", { class:"bar" }, h("i", { style: "width:" + Math.round(a / max * 100) + "%" })));
+        }) : h("p", { class:"empty" }, type === "fixed" ? "固定費はまだ書かれていません。" : "流動費はまだ書かれていません。"),
+        (type === "fixed" && !hasFixedNow && prevFixed.length) && h("button", { type:"button", class:"link", onclick: () => {
+          const last = new Date(Number(ym.slice(0,4)), Number(ym.slice(5)), 0).getDate();
+          prevFixed.forEach(e => m.entries.push({ id: uid(), date: ym + "-" + pad(Math.min(Number(e.date.slice(8,10)), last)), cat: e.cat, amount: e.amount, memo: e.memo || "" }));
+          save(monthKey(ym)); render(); } }, "先月の固定費をそのまま写す（" + prevFixed.length + "件）")));
+  };
+  out.push(block("固定費", "fixed", t.fixed), block("流動費", "var", t.variable));
+
+  /* 明細 */
+  const sorted = m.entries.slice().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+  const list = []; let lastDate = null;
+  sorted.forEach(e => {
+    if (e.date !== lastDate){ lastDate = e.date; const d = new Date(e.date + "T00:00:00");
+      list.push(h("div", { class:"day" }, Number(e.date.slice(5,7)) + "月" + Number(e.date.slice(8,10)) + "日（" + "日月火水木金土"[d.getDay()] + "）")); }
+    const c = cat(e.cat);
+    list.push(h("div", { class:"entry" },
+      h("div", null, h("span", { class:"tag" + (c && c.type === "fixed" ? " fixed" : "") }, c && c.type === "fixed" ? "固定" : "流動"), c ? c.name : "（消した費目）",
+        e.memo && h("div", { class:"memo" }, e.memo)),
+      h("b", null, yen(e.amount)),
+      h("div", { class:"ops" },
+        h("button", { type:"button", class:"link", onclick: () => { state.editing = e.id; render(); document.getElementById("f-amt").focus(); window.scrollTo({ top: 0, behavior: "smooth" }); } }, "直す"),
+        h("button", { type:"button", class:"link", onclick: async () => {
+          if (await ask(yen(e.amount) + "（" + (c ? c.name : "費目なし") + "）を消します。", "消す")){ m.entries = m.entries.filter(x => x.id !== e.id); if (state.editing === e.id) state.editing = null; save(monthKey(ym)); render(); } } }, "消す"))));
+  });
+  out.push(h("section", null,
+    h("h2", null, h("span", { class:"mark" }), "明細", h("small", null, m.entries.length + "件")),
+    h("div", { class:"card" }, list.length ? list : h("p", { class:"empty" }, "上の「支出を書く」から一件目を入れてください。"))));
+  return out;
+}
+
+/* ---------- 画面：推移 ---------- */
+function niceMax(v){
+  if (v <= 0) return 1000;
+  const p = Math.pow(10, Math.floor(Math.log10(v))); const n = v / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+}
+function axisLabel(v){ return v >= 10000 ? (v / 10000).toLocaleString("ja-JP") + "万" : v.toLocaleString("ja-JP"); }
+function lineChart(months, series){
+  const W = 360, H = 240, L = 46, R = 10, T = 12, B = 30, iw = W - L - R, ih = H - T - B;
+  const svg = s("svg", { viewBox: "0 0 " + W + " " + H, role:"img", "aria-label":"月ごとの推移の折れ線グラフ" });
+  const top = niceMax(Math.max(0, ...series.flatMap(x => x.values)));
+  for (let i = 0; i <= 4; i++){
+    const v = top * i / 4, y = T + ih - ih * i / 4;
+    svg.append(s("line", { class:"grid", x1:L, x2:W-R, y1:y, y2:y }));
+    svg.append(s("text", { x:L-8, y:y+4, "text-anchor":"end" }, axisLabel(v)));
+  }
+  const n = months.length, xAt = i => n === 1 ? L + iw / 2 : L + iw * i / (n - 1);
+  const step = n > 6 ? 2 : 1;
+  months.forEach((ym, i) => { if ((n - 1 - i) % step === 0) svg.append(s("text", { x:xAt(i), y:H-12, "text-anchor":"middle" }, Number(ym.slice(5)) + "月")); });
+  series.forEach(se => {
+    const pts = se.values.map((v, i) => [xAt(i), T + ih - ih * v / top]);
+    svg.append(s("polyline", { points: pts.map(p => p.join(",")).join(" "), fill:"none", stroke: se.color, "stroke-width": 2.2, "stroke-linejoin":"round", "stroke-linecap":"round" }));
+    pts.forEach((p, i) => svg.append(s("circle", { cx:p[0], cy:p[1], r:3.2, fill: i === n - 1 ? se.color : "var(--surface)", stroke: se.color, "stroke-width":1.5 })));
+  });
+  return svg;
+}
+function viewSuii(){
+  const ch = state.chart, months = [];
+  for (let i = ch.range - 1; i >= 0; i--) months.push(addMonth(state.ym, -i));
+  const tt = months.map(totals);
+  const used = state.config.cats.filter(c => tt.some(t => t.byCat[c.id]));
+  const sum = c => tt.reduce((a, t) => a + (t.byCat[c.id] || 0), 0);
+  if (!ch.sel) ch.sel = new Set(used.slice().sort((a, b) => sum(b) - sum(a)).slice(0, 4).map(c => c.id));
+  const color = c => "var(--c" + (state.config.cats.indexOf(c) % 8 + 1) + ")";
+  let series, legend;
+  if (ch.mode === "cat"){
+    series = used.filter(c => ch.sel.has(c.id)).map(c => ({ name:c.name, color: color(c), values: tt.map(t => t.byCat[c.id] || 0) }));
+    legend = h("div", { class:"chips" }, used.map(c => h("button", { type:"button", class:"chip", "aria-pressed": String(ch.sel.has(c.id)),
+      onclick: () => { ch.sel.has(c.id) ? ch.sel.delete(c.id) : ch.sel.add(c.id); render(); } },
+      h("i", { style: ch.sel.has(c.id) ? "background:" + color(c) : "" }), c.name)));
+  } else {
+    series = [ { name:"収入", color:"var(--plus)", values: tt.map(t => t.income) },
+               { name:"固定費", color:"var(--fixed)", values: tt.map(t => t.fixed) },
+               { name:"流動費", color:"var(--accent)", values: tt.map(t => t.variable) } ];
+    legend = h("div", { class:"chips" }, series.map(x => h("span", { class:"chip", style:"border:0;padding-left:0;color:var(--ink)" }, h("i", { style:"background:" + x.color }), x.name)));
+  }
+  const seg = (items, cur, set) => h("div", { class:"seg" }, items.map(([v, label]) => h("button", { type:"button", "aria-pressed": String(cur === v), onclick: () => { set(v); render(); } }, label)));
+  const any = tt.some(t => t.income || t.fixed || t.variable);
+  const cell = v => v ? v.toLocaleString("ja-JP") : "–";
+  const rows = [];
+  const group = (label, type, key) => {
+    const cs = used.filter(c => c.type === type); if (!cs.length) return;
+    rows.push(h("tr", { class:"group" }, h("td", null, label), tt.map(t => h("td", null, cell(t[key])))));
+    cs.forEach(c => rows.push(h("tr", null, h("td", null, c.name), tt.map(t => h("td", null, cell(t.byCat[c.id] || 0))))));
+  };
+  rows.push(h("tr", { class:"group" }, h("td", null, "収入"), tt.map(t => h("td", null, cell(t.income)))));
+  group("固定費", "fixed", "fixed"); group("流動費", "var", "variable");
+  rows.push(h("tr", { class:"group" }, h("td", null, "残り"), tt.map(t => h("td", null, (t.income || t.fixed || t.variable) ? (t.income - t.fixed - t.variable).toLocaleString("ja-JP") : "–"))));
+  return [
+    h("div", { class:"row" },
+      seg([["cat","費目ごと"],["total","収入と支出"]], ch.mode, v => ch.mode = v),
+      seg([[6,"6か月"],[12,"12か月"]], ch.range, v => { ch.range = v; ch.sel = null; })),
+    h("section", null,
+      h("h2", null, h("span", { class:"mark" }), ymLabel(months[0]) + " 〜 " + ymLabel(months[months.length-1])),
+      h("div", { class:"card" },
+        any ? [legend, (ch.mode === "cat" && !series.length) ? h("p", { class:"empty" }, "見たい費目を上から選んでください。") : lineChart(months, series)]
+            : h("p", { class:"empty" }, "この期間の記録がまだありません。「つける」で入れた分から、ここに線が伸びていきます。"))),
+    any && h("section", null,
+      h("h2", null, h("span", { class:"mark fixed" }), "月ごとの表", h("small", null, "円")),
+      h("div", { class:"card scroll" }, h("table", null,
+        h("thead", null, h("tr", null, h("th", null, ""), months.map(ym => h("th", null, Number(ym.slice(5)) + "月")))),
+        h("tbody", null, rows))))
+  ];
+}
+
+/* ---------- 画面：費目 ---------- */
+function usedCount(id){ let n = 0; for (const ym in state.months) n += state.months[ym].entries.filter(e => e.cat === id).length; return n; }
+function viewHimoku(){
+  const sec = (label, type) => {
+    const cs = state.config.cats.filter(c => c.type === type && !c.archived);
+    const add = h("input", { id:"add-" + type, type:"text", placeholder:"新しい費目の名前", "aria-label": label + "に足す費目の名前" });
+    const doAdd = ev => { ev.preventDefault(); const name = add.value.trim(); if (!name){ add.focus(); return; }
+      state.config.cats.push({ id: "c" + uid(), name, type }); save("config"); render(); document.getElementById("add-" + type).focus(); };
+    return h("section", null,
+      h("h2", null, h("span", { class:"mark" + (type === "fixed" ? " fixed" : "") }), label, h("small", null, cs.length + "個")),
+      h("div", { class:"card" },
+        cs.map(c => h("div", { class:"setrow" },
+          h("input", { id:"cat-" + c.id, type:"text", value: c.name, "aria-label":"費目の名前",
+            onchange: e => { const v = e.target.value.trim(); if (v){ c.name = v; save("config"); } else e.target.value = c.name; } }),
+          h("button", { type:"button", class:"ghost", onclick: () => { c.type = type === "fixed" ? "var" : "fixed"; save("config"); render(); } }, type === "fixed" ? "流動費へ" : "固定費へ"),
+          h("button", { type:"button", class:"ghost", onclick: async () => {
+            const n = usedCount(c.id);
+            if (!n){ if (await ask("「" + c.name + "」を消します。", "消す")){ state.config.cats = state.config.cats.filter(x => x.id !== c.id); save("config"); render(); } }
+            else if (await ask("「" + c.name + "」には記録が" + n + "件あります。記録は残したまま、入力の選択肢から外します。", "外す")){ c.archived = true; save("config"); render(); }
+          } }, "消す"))),
+        h("form", { class:"addrow", onsubmit: doAdd }, add, h("button", { type:"submit" }, "足す"))));
+  };
+  const arch = state.config.cats.filter(c => c.archived);
+  return [
+    h("p", { class:"note" }, "名前は書きかえるとそのまま保存されます。固定費は毎月ほぼ同じ額が出ていくもの、流動費は月によって変わるもの。"),
+    sec("固定費", "fixed"), sec("流動費", "var"),
+    arch.length ? h("section", null,
+      h("h2", null, h("span", { class:"mark", style:"background:var(--line)" }), "外した費目"),
+      h("div", { class:"card" }, arch.map(c => h("div", { class:"row" }, h("span", null, c.name + "（" + (c.type === "fixed" ? "固定費" : "流動費") + "）"),
+        h("button", { type:"button", class:"ghost", onclick: () => { delete c.archived; save("config"); render(); } }, "戻す"))))) : null,
+    h("section", null,
+      h("h2", null, h("span", { class:"mark", style:"background:var(--muted)" }), "控え"),
+      h("div", { class:"card" },
+        h("p", { class:"note" }, "全部の明細を、表計算に貼れる形（CSV）でコピーします。"),
+        h("button", { type:"button", onclick: async ev => {
+          const q = v => '"' + String(v).replace(/"/g, '""') + '"'; const lines = ["日付,区分,費目,金額,メモ"];
+          Object.keys(state.months).sort().forEach(ym => {
+            state.months[ym].incomes.forEach(i => lines.push([ym, "収入", q(i.name), i.amount, ""].join(",")));
+            state.months[ym].entries.slice().sort((a, b) => a.date < b.date ? -1 : 1).forEach(e => { const c = cat(e.cat);
+              lines.push([e.date, c && c.type === "fixed" ? "固定費" : "流動費", q(c ? c.name : ""), e.amount, q(e.memo || "")].join(",")); });
+          });
+          try { await navigator.clipboard.writeText(lines.join("\n")); ev.target.textContent = "コピーしました"; }
+          catch (e){ ev.target.textContent = "コピーできませんでした"; }
+        } }, "明細をコピーする")))
+  ];
+}
+
+/* ---------- 描画 ---------- */
+const VIEWS = { kiroku: viewKiroku, suii: viewSuii, himoku: viewHimoku };
+function currentView(){ const v = location.hash.replace("#", ""); return VIEWS[v] ? v : "kiroku"; }
+function render(){
+  const v = currentView(), main = document.getElementById("main");
+  document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  const box = h("div", { style:"display:flex;flex-direction:column;gap:20px" }, VIEWS[v]());
+  main.replaceChildren(box);
+}
+window.addEventListener("hashchange", () => { state.editing = null; render(); });
+loadLocal(); render(); initRemote();
+</script>
+</body>
+</html>
