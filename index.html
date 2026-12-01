@@ -134,6 +134,20 @@ h2 .mark,.chip i{border-radius:50%}
 tr.group td{border-bottom:1px solid var(--soft);font-weight:700}
 dialog{border-radius:20px;border-color:var(--line)}
 dialog::backdrop{background:rgba(17,31,30,.45)}
+
+/* 電卓 */
+#calc{padding:0;width:100%;max-width:420px;margin:auto auto 0;border-radius:22px 22px 0 0;border-bottom:0}
+@media (min-width:520px){#calc{margin:auto;border-radius:22px;border-bottom:1px solid var(--line)}}
+.calc-in{padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px}
+.calc-disp{background:var(--bg);border-radius:14px;padding:10px 14px;text-align:right;min-height:74px;display:flex;flex-direction:column;justify-content:flex-end}
+#calcExpr{font-size:14px;color:var(--muted);min-height:1.4em;overflow-wrap:anywhere}
+#calcVal{font-size:30px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.calc-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.calc-keys button{min-height:54px;border-radius:16px;font-size:20px;padding:0;border-color:var(--line);touch-action:manipulation}
+.calc-keys button.op{background:var(--bg);color:var(--accent-deep);border-color:var(--soft)}
+.calc-keys button.sub{font-size:15px;color:var(--muted)}
+.calc-keys button.ok{grid-column:span 2;background:var(--accent-deep);border-color:var(--accent-deep);color:var(--bg);font-size:17px}
+input.calc-open{cursor:pointer}
 </style>
 </head>
 <body>
@@ -147,6 +161,10 @@ dialog::backdrop{background:rgba(17,31,30,.45)}
   <main id="main"></main>
 </div>
 <dialog id="dlg"><p id="dlgMsg"></p><div class="actions"><button id="dlgNo" type="button">やめる</button><button id="dlgOk" type="button" class="primary">OK</button></div></dialog>
+<dialog id="calc" aria-label="電卓"><div class="calc-in">
+  <div class="calc-disp"><div id="calcExpr"></div><div id="calcVal" aria-live="polite">¥0</div></div>
+  <div class="calc-keys" id="calcKeys"></div>
+</div></dialog>
 <script>
 "use strict";
 /* ---------- 小道具 ---------- */
@@ -293,6 +311,54 @@ function ask(msg, okLabel){
   });
 }
 
+/* ---------- 電卓 ---------- */
+const calc = document.getElementById("calc"), OPS = "+−×÷";
+let calcExpr = "", calcDone = null;
+function evalExpr(x){
+  const tk = x.match(/\d+|[+−×÷]/g) || [];
+  while (tk.length && OPS.includes(tk[tk.length-1])) tk.pop();
+  if (!tk.length) return 0;
+  const nums = [Number(tk[0])], ops = [];
+  for (let i = 1; i < tk.length; i += 2){
+    const op = tk[i], n = Number(tk[i+1]), k = nums.length - 1;
+    if (op === "×") nums[k] *= n; else if (op === "÷") nums[k] = n ? nums[k] / n : 0; else { ops.push(op); nums.push(n); }
+  }
+  let r = nums[0]; ops.forEach((op, i) => r = op === "+" ? r + nums[i+1] : r - nums[i+1]);
+  return Math.max(0, Math.round(r));
+}
+function calcPaint(){
+  const hasOp = /[+−×÷]/.test(calcExpr);
+  document.getElementById("calcExpr").textContent = hasOp ? calcExpr.replace(/\d+/g, d => Number(d).toLocaleString("ja-JP")).replace(/[+−×÷]/g, " $& ") : "";
+  document.getElementById("calcVal").textContent = yen(evalExpr(calcExpr));
+}
+function calcPress(k){
+  const last = calcExpr.slice(-1), cur = (calcExpr.match(/\d+$/) || [""])[0];
+  if (/^\d$/.test(k)){ if (cur === "0") calcExpr = calcExpr.slice(0, -1) + k; else if (cur.length < 9) calcExpr += k; }
+  else if (k === "00"){ if (cur && cur !== "0" && cur.length < 8) calcExpr += "00"; }
+  else if (OPS.includes(k)){ if (!calcExpr) return; calcExpr = (OPS.includes(last) ? calcExpr.slice(0, -1) : calcExpr) + k; }
+  else if (k === "⌫") calcExpr = calcExpr.slice(0, -1);
+  else if (k === "C") calcExpr = "";
+  else if (k === "="){ const v = evalExpr(calcExpr); calcExpr = v ? String(v) : ""; }
+  else if (k === "ok"){ const v = evalExpr(calcExpr), cb = calcDone; calcDone = null; calc.close(); if (cb) cb(v); return; }
+  calcPaint();
+}
+[["7"],["8"],["9"],["÷","op"],["4"],["5"],["6"],["×","op"],["1"],["2"],["3"],["−","op"],["0"],["00"],["⌫","sub"],["+","op"],["C","sub"],["=","op"],["ok","ok"]]
+  .forEach(([k, cls]) => document.getElementById("calcKeys").append(h("button", { type:"button", class: cls || "",
+    "aria-label": k === "⌫" ? "一文字消す" : k === "C" ? "全部消す" : k === "ok" ? "この金額にする" : k, onclick: () => calcPress(k) }, k === "ok" ? "この金額にする" : k)));
+calc.addEventListener("click", e => { if (e.target === calc) calc.close(); });
+calc.addEventListener("keydown", e => {
+  const map = { "*":"×", "/":"÷", "-":"−", "+":"+", "=":"=", "Backspace":"⌫", "Delete":"C", "Enter":"ok" };
+  const k = /^\d$/.test(e.key) ? e.key : map[e.key];
+  if (k){ e.preventDefault(); calcPress(k); }
+});
+function openCalc(init, cb){ calcExpr = init ? String(init) : ""; calcDone = cb; calcPaint(); if (calc.showModal) calc.showModal(); }
+function amtField(props, get, done){
+  const el = h("input", Object.assign({ class:"num calc-open", type:"text", readOnly:true, inputMode:"none", placeholder:"0" }, props));
+  el.addEventListener("click", () => openCalc(get(), done));
+  el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " " || /^\d$/.test(e.key)){ e.preventDefault(); openCalc(/^\d$/.test(e.key) ? e.key : get(), done); } });
+  return el;
+}
+
 /* ---------- 画面：つける ---------- */
 function catOptions(selected){
   const act = state.config.cats.filter(c => !c.archived || c.id === selected);
@@ -317,12 +383,13 @@ function viewKiroku(){
   const ed = state.editing ? m.entries.find(e => e.id === state.editing) : null;
   const fDate = h("input", { id:"f-date", type:"date", value: ed ? ed.date : (today().slice(0,7) === ym ? today() : ym + "-01") });
   const fCat = h("select", { id:"f-cat" }, catOptions(ed ? ed.cat : (state.lastCat || null)));
-  const fAmt = h("input", { id:"f-amt", class:"num", type:"text", inputMode:"numeric", placeholder:"0", value: ed ? String(ed.amount) : "" });
+  const fAmt = amtField({ id:"f-amt", value: ed ? ed.amount.toLocaleString("ja-JP") : "" }, () => toNum(fAmt.value),
+    v => { fAmt.value = v ? v.toLocaleString("ja-JP") : ""; });
   const fMemo = h("input", { id:"f-memo", type:"text", placeholder:"店の名前など（なくてもいい）", value: ed ? (ed.memo || "") : "" });
   const submit = ev => {
     ev.preventDefault();
     const amount = toNum(fAmt.value);
-    if (!amount){ fAmt.focus(); return; }
+    if (!amount){ fAmt.click(); return; }
     const date = fDate.value || today();
     const rec = { id: ed ? ed.id : uid(), date, cat: fCat.value, amount, memo: fMemo.value.trim() };
     const destYm = date.slice(0,7);
@@ -335,7 +402,7 @@ function viewKiroku(){
   out.push(h("section", null,
     h("h2", null, h("span", { class:"mark" }), ed ? "支出を直す" : "支出を書く"),
     h("form", { class:"card form", onsubmit: submit },
-      h("label", null, "日付", fDate), h("label", null, "金額（円）", fAmt),
+      h("label", null, "日付", fDate), h("label", null, "金額（押すと電卓）", fAmt),
       h("label", { class:"wide" }, "費目", fCat), h("label", { class:"wide" }, "メモ", fMemo),
       h("div", { class:"actions" },
         ed && h("button", { type:"button", onclick: () => { state.editing = null; render(); } }, "やめる"),
@@ -345,8 +412,8 @@ function viewKiroku(){
   const incRows = m.incomes.map(inc => h("div", { class:"incrow" },
     h("input", { id:"in-n-"+inc.id, type:"text", value: inc.name, placeholder:"名前（給与など）", "aria-label":"収入の名前",
       onchange: e => { inc.name = e.target.value.trim(); save(monthKey(ym)); } }),
-    h("input", { id:"in-a-"+inc.id, class:"num", type:"text", inputMode:"numeric", value: inc.amount ? String(inc.amount) : "", placeholder:"0", "aria-label":"金額",
-      onchange: e => { inc.amount = toNum(e.target.value); save(monthKey(ym)); render(); } }),
+    amtField({ id:"in-a-"+inc.id, value: inc.amount ? inc.amount.toLocaleString("ja-JP") : "", "aria-label":"金額" }, () => inc.amount,
+      v => { inc.amount = v; save(monthKey(ym)); render(); }),
     h("button", { type:"button", class:"ghost", onclick: () => { m.incomes = m.incomes.filter(x => x.id !== inc.id); save(monthKey(ym)); render(); } }, "消す")));
   out.push(h("section", null,
     h("h2", null, h("span", { class:"mark inc" }), "収入", h("small", null, yen(t.income))),
